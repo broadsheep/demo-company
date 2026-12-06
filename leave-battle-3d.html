@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0d12">
 <title>퇴근 배틀 3D · 사옥 앞마당</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700;900&display=swap" rel="stylesheet">
+<!-- 폰트는 렌더링을 막지 않게 비동기 로드 (로딩 화면이 즉시 뜸) -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@900&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{
@@ -391,7 +394,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
 </div>
 
 <script type="importmap">
-{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}
 </script>
 <script type="module">
 import * as THREE from 'three';
@@ -574,7 +577,8 @@ COMPANIES.filter(c => c.key !== state.company).forEach((c, i) => rivals.push({
    --------------------------------------------------------- */
 const canvasEl = $('#scene');
 const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const IS_MOBILE = Math.min(screen.width, screen.height) < 768 || /Android|iPhone|iPad/i.test(navigator.userAgent);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -815,7 +819,7 @@ scene.add(amb);
 const key = new THREE.DirectionalLight('#ffe1bb', 2.7);
 key.position.set(-20, 28, 16);
 key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
+key.shadow.mapSize.set(IS_MOBILE ? 1024 : 2048, IS_MOBILE ? 1024 : 2048);
 key.shadow.camera.near = 1;
 key.shadow.camera.far = 90;
 key.shadow.camera.left = -30;
@@ -968,18 +972,21 @@ scene.add(lampLightB);
 /* 회사 간판 */
 let signBoard = null;
 function updateSign(companyName) {
-  if (signBoard) { world.remove(signBoard); signBoard.geometry.dispose(); signBoard.material.map.dispose(); }
+  if (signBoard) { world.remove(signBoard); disposeGroup(signBoard); }
+  const holder = new THREE.Group();
   const canvas = signTexture(companyName, '#fff3d8', 'rgba(22,20,16,.95)', 640, 180, '900 62px "Noto Sans KR", sans-serif');
   signBoard = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.3), new THREE.MeshStandardMaterial({ map: canvas, roughness: .7, emissive: '#ffffff', emissiveIntensity: .06 }));
   signBoard.position.set(-6.8, 1.35, 7.6);
   signBoard.rotation.y = -.42;
   const post = new THREE.Mesh(new THREE.BoxGeometry(.14, 1.4, .14), new THREE.MeshStandardMaterial({ color: '#3a3227', roughness: .9 }));
   post.position.set(-6.8, .7, 7.7);
-  world.add(post);
+  holder.add(post);
   const boardBack = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.4, .12), new THREE.MeshStandardMaterial({ color: '#2b2419', roughness: .9 }));
   boardBack.position.copy(signBoard.position); boardBack.position.z -= .08; boardBack.rotation.y = signBoard.rotation.y;
-  world.add(boardBack);
-  world.add(signBoard);
+  holder.add(boardBack);
+  holder.add(signBoard);
+  signBoard = holder;   // 기둥·뒷판까지 한 묶음으로 교체 (원정 때마다 쌓이던 문제 수정)
+  world.add(holder);
 }
 
 /* ---------------------------------------------------------
@@ -2861,6 +2868,15 @@ function init() {
 
 init();
 animate();
+
+/* 폰트가 늦게 도착하면 간판·설치물 글씨를 한 번 다시 그림 */
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => {
+    if (!document.fonts.check('900 20px "Noto Sans KR"')) return;
+    updateSign(companyName(state.room));
+    clearTauntViews(); syncTauntViews();
+  });
+}
 
 </script>
 </body>
